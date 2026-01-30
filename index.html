@@ -1,0 +1,905 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Tesseract & Hyperplane Visualizer</title>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@300;400;500&family=Space+Grotesk:wght@300;400;500;600&display=swap');
+        
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+        
+        :root {
+            --bg-dark: #0a0a0f;
+            --bg-panel: rgba(15, 15, 25, 0.85);
+            --accent-cyan: #00f5ff;
+            --accent-magenta: #ff00aa;
+            --accent-yellow: #ffee00;
+            --text-primary: #e8e8f0;
+            --text-dim: #7a7a9a;
+            --border-glow: rgba(0, 245, 255, 0.3);
+        }
+        
+        body {
+            font-family: 'JetBrains Mono', monospace;
+            background: var(--bg-dark);
+            color: var(--text-primary);
+            overflow: hidden;
+            height: 100vh;
+            width: 100vw;
+        }
+        
+        #canvas-container {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            z-index: 1;
+        }
+        
+        .control-panel {
+            position: fixed;
+            top: 20px;
+            left: 20px;
+            z-index: 100;
+            background: var(--bg-panel);
+            backdrop-filter: blur(20px);
+            border: 1px solid var(--border-glow);
+            border-radius: 12px;
+            padding: 24px;
+            min-width: 320px;
+            box-shadow: 
+                0 0 40px rgba(0, 245, 255, 0.1),
+                inset 0 1px 0 rgba(255, 255, 255, 0.05);
+        }
+        
+        .panel-title {
+            font-family: 'Space Grotesk', sans-serif;
+            font-size: 14px;
+            font-weight: 500;
+            letter-spacing: 0.15em;
+            text-transform: uppercase;
+            color: var(--accent-cyan);
+            margin-bottom: 20px;
+            padding-bottom: 12px;
+            border-bottom: 1px solid rgba(0, 245, 255, 0.2);
+        }
+        
+        .control-group {
+            margin-bottom: 20px;
+        }
+        
+        .control-label {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            font-size: 11px;
+            color: var(--text-dim);
+            margin-bottom: 8px;
+            letter-spacing: 0.05em;
+        }
+        
+        .control-value {
+            font-family: 'JetBrains Mono', monospace;
+            color: var(--accent-yellow);
+            font-size: 13px;
+            font-weight: 500;
+        }
+        
+        input[type="range"] {
+            width: 100%;
+            height: 6px;
+            -webkit-appearance: none;
+            appearance: none;
+            background: linear-gradient(90deg, 
+                rgba(0, 245, 255, 0.2) 0%, 
+                rgba(255, 0, 170, 0.2) 100%);
+            border-radius: 3px;
+            outline: none;
+            cursor: pointer;
+        }
+        
+        input[type="range"]::-webkit-slider-thumb {
+            -webkit-appearance: none;
+            appearance: none;
+            width: 18px;
+            height: 18px;
+            background: var(--accent-cyan);
+            border-radius: 50%;
+            cursor: pointer;
+            box-shadow: 
+                0 0 15px var(--accent-cyan),
+                0 0 30px rgba(0, 245, 255, 0.5);
+            transition: transform 0.15s ease;
+        }
+        
+        input[type="range"]::-webkit-slider-thumb:hover {
+            transform: scale(1.2);
+        }
+        
+        input[type="range"]::-moz-range-thumb {
+            width: 18px;
+            height: 18px;
+            background: var(--accent-cyan);
+            border-radius: 50%;
+            cursor: pointer;
+            border: none;
+            box-shadow: 
+                0 0 15px var(--accent-cyan),
+                0 0 30px rgba(0, 245, 255, 0.5);
+        }
+        
+        .checkbox-group {
+            display: flex;
+            flex-direction: column;
+            gap: 12px;
+            margin-top: 16px;
+            padding-top: 16px;
+            border-top: 1px solid rgba(255, 255, 255, 0.05);
+        }
+        
+        .checkbox-item {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+            cursor: pointer;
+            padding: 8px 12px;
+            border-radius: 6px;
+            transition: background 0.2s ease;
+        }
+        
+        .checkbox-item:hover {
+            background: rgba(255, 255, 255, 0.03);
+        }
+        
+        .checkbox-item input {
+            display: none;
+        }
+        
+        .checkbox-custom {
+            width: 18px;
+            height: 18px;
+            border: 2px solid var(--text-dim);
+            border-radius: 4px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            transition: all 0.2s ease;
+        }
+        
+        .checkbox-item input:checked + .checkbox-custom {
+            background: var(--accent-cyan);
+            border-color: var(--accent-cyan);
+            box-shadow: 0 0 10px rgba(0, 245, 255, 0.5);
+        }
+        
+        .checkbox-custom::after {
+            content: '✓';
+            color: var(--bg-dark);
+            font-size: 12px;
+            font-weight: bold;
+            opacity: 0;
+            transform: scale(0);
+            transition: all 0.15s ease;
+        }
+        
+        .checkbox-item input:checked + .checkbox-custom::after {
+            opacity: 1;
+            transform: scale(1);
+        }
+        
+        .checkbox-text {
+            font-size: 12px;
+            color: var(--text-primary);
+        }
+        
+        .info-panel {
+            position: fixed;
+            bottom: 20px;
+            left: 20px;
+            z-index: 100;
+            background: var(--bg-panel);
+            backdrop-filter: blur(20px);
+            border: 1px solid var(--border-glow);
+            border-radius: 12px;
+            padding: 20px;
+            max-width: 360px;
+            font-size: 11px;
+            line-height: 1.7;
+            color: var(--text-dim);
+        }
+        
+        .info-panel h3 {
+            font-family: 'Space Grotesk', sans-serif;
+            font-size: 12px;
+            font-weight: 500;
+            color: var(--accent-magenta);
+            margin-bottom: 10px;
+            letter-spacing: 0.1em;
+        }
+        
+        .math-formula {
+            font-family: 'JetBrains Mono', monospace;
+            color: var(--accent-yellow);
+            background: rgba(255, 238, 0, 0.1);
+            padding: 2px 6px;
+            border-radius: 3px;
+        }
+        
+        .legend {
+            position: fixed;
+            top: 20px;
+            right: 20px;
+            z-index: 100;
+            background: var(--bg-panel);
+            backdrop-filter: blur(20px);
+            border: 1px solid var(--border-glow);
+            border-radius: 12px;
+            padding: 20px;
+        }
+        
+        .legend-item {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            margin-bottom: 10px;
+            font-size: 11px;
+        }
+        
+        .legend-item:last-child {
+            margin-bottom: 0;
+        }
+        
+        .legend-color {
+            width: 24px;
+            height: 4px;
+            border-radius: 2px;
+        }
+        
+        .legend-color.vertices {
+            background: var(--accent-cyan);
+            box-shadow: 0 0 8px var(--accent-cyan);
+        }
+        
+        .legend-color.vertices-highlight {
+            background: var(--accent-yellow);
+            box-shadow: 0 0 12px var(--accent-yellow);
+        }
+        
+        .legend-color.wireframe {
+            background: rgba(255, 255, 255, 0.5);
+        }
+        
+        .legend-color.hyperplane {
+            background: var(--accent-magenta);
+            box-shadow: 0 0 8px var(--accent-magenta);
+        }
+        
+        .stats {
+            position: fixed;
+            bottom: 20px;
+            right: 20px;
+            z-index: 100;
+            background: var(--bg-panel);
+            backdrop-filter: blur(20px);
+            border: 1px solid var(--border-glow);
+            border-radius: 12px;
+            padding: 16px 20px;
+            font-size: 10px;
+            color: var(--text-dim);
+        }
+        
+        .stats-row {
+            display: flex;
+            justify-content: space-between;
+            gap: 20px;
+            margin-bottom: 6px;
+        }
+        
+        .stats-row:last-child {
+            margin-bottom: 0;
+        }
+        
+        .stats-value {
+            color: var(--accent-cyan);
+            font-weight: 500;
+        }
+    </style>
+</head>
+<body>
+    <div id="canvas-container"></div>
+    
+    <div class="control-panel">
+        <div class="panel-title">Tesseract Controls</div>
+        
+        <div class="control-group">
+            <div class="control-label">
+                <span>Hyperplane k value</span>
+                <span class="control-value" id="k-value">0.00</span>
+            </div>
+            <input type="range" id="k-slider" min="-4" max="4" step="0.01" value="0">
+        </div>
+        
+        <div class="control-group">
+            <div class="control-label">
+                <span>4D Rotation Speed</span>
+                <span class="control-value" id="rotation-value">1.00</span>
+            </div>
+            <input type="range" id="rotation-slider" min="0" max="3" step="0.1" value="1">
+        </div>
+        
+        <div class="control-group">
+            <div class="control-label">
+                <span>Projection Distance (w)</span>
+                <span class="control-value" id="projection-value">2.50</span>
+            </div>
+            <input type="range" id="projection-slider" min="1.5" max="5" step="0.1" value="2.5">
+        </div>
+        
+        <div class="control-group">
+            <div class="control-label">
+                <span>Highlight Distance Threshold</span>
+                <span class="control-value" id="highlight-value">0.30</span>
+            </div>
+            <input type="range" id="highlight-slider" min="0.05" max="1.0" step="0.05" value="0.3">
+        </div>
+        
+        <div class="checkbox-group">
+            <label class="checkbox-item">
+                <input type="checkbox" id="show-vertices" checked>
+                <span class="checkbox-custom"></span>
+                <span class="checkbox-text">Show Vertices (16)</span>
+            </label>
+            <label class="checkbox-item">
+                <input type="checkbox" id="show-wireframe" checked>
+                <span class="checkbox-custom"></span>
+                <span class="checkbox-text">Show Wireframe (32 edges)</span>
+            </label>
+            <label class="checkbox-item">
+                <input type="checkbox" id="show-hyperplane" checked>
+                <span class="checkbox-custom"></span>
+                <span class="checkbox-text">Show Hyperplane Section</span>
+            </label>
+            <label class="checkbox-item">
+                <input type="checkbox" id="auto-rotate" checked>
+                <span class="checkbox-custom"></span>
+                <span class="checkbox-text">Auto-rotate in 4D</span>
+            </label>
+        </div>
+    </div>
+    
+    <div class="legend">
+        <div class="legend-item">
+            <div class="legend-color vertices"></div>
+            <span>Tesseract Vertices</span>
+        </div>
+        <div class="legend-item">
+            <div class="legend-color vertices-highlight"></div>
+            <span>Vertices near Hyperplane</span>
+        </div>
+        <div class="legend-item">
+            <div class="legend-color wireframe"></div>
+            <span>Tesseract Edges</span>
+        </div>
+        <div class="legend-item">
+            <div class="legend-color hyperplane"></div>
+            <span>Hyperplane x+y+z+w=k</span>
+        </div>
+    </div>
+    
+    <div class="info-panel">
+        <h3>About this Visualization</h3>
+        <p>
+            A <strong>tesseract</strong> (4D hypercube) projected into 3D space via perspective projection.
+            The <span class="math-formula">x + y + z + w = k</span> hyperplane intersects the tesseract,
+            creating cross-sections that change shape as k varies from -4 to +4.
+        </p>
+    </div>
+    
+    <div class="stats">
+        <div class="stats-row">
+            <span>Vertices:</span>
+            <span class="stats-value">16</span>
+        </div>
+        <div class="stats-row">
+            <span>Edges:</span>
+            <span class="stats-value">32</span>
+        </div>
+        <div class="stats-row">
+            <span>Faces:</span>
+            <span class="stats-value">24</span>
+        </div>
+        <div class="stats-row">
+            <span>Cells:</span>
+            <span class="stats-value">8</span>
+        </div>
+    </div>
+
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <script>
+        // Tesseract Visualization with Hyperplane
+        
+        class TesseractVisualizer {
+            constructor() {
+                this.scene = new THREE.Scene();
+                this.camera = new THREE.PerspectiveCamera(60, window.innerWidth / window.innerHeight, 0.1, 1000);
+                this.renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+                
+                this.k = 0;
+                this.rotationSpeed = 1;
+                this.projectionDistance = 2.5;
+                this.angleXW = 0;
+                this.angleYW = 0;
+                this.angleZW = 0;
+                this.angleXY = 0;
+                
+                this.showVertices = true;
+                this.showWireframe = true;
+                this.showHyperplane = true;
+                this.autoRotate = true;
+                this.highlightDistance = 0.3;
+                
+                this.vertices4D = [];
+                this.edges = [];
+                this.vertexMeshes = [];
+                this.edgeLines = [];
+                this.hyperplaneMesh = null;
+                
+                this.init();
+                this.createTesseract();
+                this.setupControls();
+                this.animate();
+            }
+            
+            init() {
+                this.renderer.setSize(window.innerWidth, window.innerHeight);
+                this.renderer.setPixelRatio(window.devicePixelRatio);
+                this.renderer.setClearColor(0x0a0a0f, 1);
+                document.getElementById('canvas-container').appendChild(this.renderer.domElement);
+                
+                this.camera.position.set(0, 0, 6);
+                this.camera.lookAt(0, 0, 0);
+                
+                // Add ambient light
+                const ambient = new THREE.AmbientLight(0xffffff, 0.5);
+                this.scene.add(ambient);
+                
+                // Add point lights
+                const light1 = new THREE.PointLight(0x00f5ff, 1, 20);
+                light1.position.set(5, 5, 5);
+                this.scene.add(light1);
+                
+                const light2 = new THREE.PointLight(0xff00aa, 0.8, 20);
+                light2.position.set(-5, -5, 5);
+                this.scene.add(light2);
+                
+                // Mouse controls for 3D rotation
+                this.isDragging = false;
+                this.previousMousePosition = { x: 0, y: 0 };
+                this.rotation3D = { x: 0.3, y: 0.5 };
+                this.scale3D = 1;
+                
+                this.renderer.domElement.addEventListener('mousedown', (e) => {
+                    this.isDragging = true;
+                    this.previousMousePosition = { x: e.clientX, y: e.clientY };
+                });
+                
+                document.addEventListener('mouseup', () => {
+                    this.isDragging = false;
+                });
+                
+                document.addEventListener('mousemove', (e) => {
+                    if (this.isDragging) {
+                        const deltaX = e.clientX - this.previousMousePosition.x;
+                        const deltaY = e.clientY - this.previousMousePosition.y;
+                        
+                        this.rotation3D.y += deltaX * 0.005;
+                        this.rotation3D.x += deltaY * 0.005;
+                        
+                        this.previousMousePosition = { x: e.clientX, y: e.clientY };
+                    }
+                });
+                
+                // Mouse wheel for zoom
+                this.renderer.domElement.addEventListener('wheel', (e) => {
+                    e.preventDefault();
+                    const zoomSpeed = 0.001;
+                    this.scale3D *= 1 - e.deltaY * zoomSpeed;
+                    // Clamp scale between 0.2 and 5
+                    this.scale3D = Math.max(0.2, Math.min(5, this.scale3D));
+                }, { passive: false });
+                
+                window.addEventListener('resize', () => {
+                    this.camera.aspect = window.innerWidth / window.innerHeight;
+                    this.camera.updateProjectionMatrix();
+                    this.renderer.setSize(window.innerWidth, window.innerHeight);
+                });
+            }
+            
+            createTesseract() {
+                // Generate 16 vertices of a tesseract (4D hypercube)
+                // Each vertex is (±1, ±1, ±1, ±1)
+                this.vertices4D = [];
+                for (let i = 0; i < 16; i++) {
+                    const x = (i & 1) ? 1 : -1;
+                    const y = (i & 2) ? 1 : -1;
+                    const z = (i & 4) ? 1 : -1;
+                    const w = (i & 8) ? 1 : -1;
+                    this.vertices4D.push([x, y, z, w]);
+                }
+                
+                // Generate 32 edges (vertices differ in exactly one coordinate)
+                this.edges = [];
+                for (let i = 0; i < 16; i++) {
+                    for (let j = i + 1; j < 16; j++) {
+                        const diff = i ^ j;
+                        // Check if exactly one bit differs (power of 2)
+                        if ((diff & (diff - 1)) === 0) {
+                            this.edges.push([i, j]);
+                        }
+                    }
+                }
+                
+                // Create vertex spheres
+                const vertexGeometry = new THREE.SphereGeometry(0.08, 16, 16);
+                const vertexMaterial = new THREE.MeshBasicMaterial({
+                    color: 0x00f5ff,
+                    transparent: true,
+                    opacity: 0.9
+                });
+                
+                for (let i = 0; i < 16; i++) {
+                    const mesh = new THREE.Mesh(vertexGeometry, vertexMaterial.clone());
+                    this.vertexMeshes.push(mesh);
+                    this.scene.add(mesh);
+                }
+                
+                // Create edge lines
+                const lineMaterial = new THREE.LineBasicMaterial({
+                    color: 0xffffff,
+                    transparent: true,
+                    opacity: 0.4
+                });
+                
+                for (let i = 0; i < this.edges.length; i++) {
+                    const geometry = new THREE.BufferGeometry();
+                    const positions = new Float32Array(6);
+                    geometry.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+                    const line = new THREE.Line(geometry, lineMaterial.clone());
+                    this.edgeLines.push(line);
+                    this.scene.add(line);
+                }
+                
+                // Create hyperplane visualization group
+                this.hyperplaneGroup = new THREE.Group();
+                this.scene.add(this.hyperplaneGroup);
+            }
+            
+            rotate4D(vertex, angleXW, angleYW, angleZW, angleXY) {
+                let [x, y, z, w] = vertex;
+                
+                // Rotation in XW plane
+                let newX = x * Math.cos(angleXW) - w * Math.sin(angleXW);
+                let newW = x * Math.sin(angleXW) + w * Math.cos(angleXW);
+                x = newX;
+                w = newW;
+                
+                // Rotation in YW plane
+                let newY = y * Math.cos(angleYW) - w * Math.sin(angleYW);
+                newW = y * Math.sin(angleYW) + w * Math.cos(angleYW);
+                y = newY;
+                w = newW;
+                
+                // Rotation in ZW plane
+                let newZ = z * Math.cos(angleZW) - w * Math.sin(angleZW);
+                newW = z * Math.sin(angleZW) + w * Math.cos(angleZW);
+                z = newZ;
+                w = newW;
+                
+                // Rotation in XY plane
+                newX = x * Math.cos(angleXY) - y * Math.sin(angleXY);
+                newY = x * Math.sin(angleXY) + y * Math.cos(angleXY);
+                x = newX;
+                y = newY;
+                
+                return [x, y, z, w];
+            }
+            
+            project4Dto3D(vertex4D, distance) {
+                const [x, y, z, w] = vertex4D;
+                const scale = distance / (distance - w);
+                return [x * scale, y * scale, z * scale];
+            }
+            
+            computeHyperplaneIntersection(k) {
+                // Find intersection of hyperplane x+y+z+w=k with tesseract edges
+                // Use ORIGINAL coordinates for hyperplane calculation, then rotate for display
+                const intersectionPoints = [];
+                
+                for (const [i, j] of this.edges) {
+                    const v1 = this.vertices4D[i];
+                    const v2 = this.vertices4D[j];
+                    
+                    const sum1 = v1[0] + v1[1] + v1[2] + v1[3];
+                    const sum2 = v2[0] + v2[1] + v2[2] + v2[3];
+                    
+                    // Check if edge crosses the hyperplane
+                    if ((sum1 - k) * (sum2 - k) <= 0 && sum1 !== sum2) {
+                        const t = (k - sum1) / (sum2 - sum1);
+                        if (t >= 0 && t <= 1) {
+                            // Calculate intersection point in original 4D space
+                            const point4D = [
+                                v1[0] + t * (v2[0] - v1[0]),
+                                v1[1] + t * (v2[1] - v1[1]),
+                                v1[2] + t * (v2[2] - v1[2]),
+                                v1[3] + t * (v2[3] - v1[3])
+                            ];
+                            // Then rotate and project for display
+                            const rotatedPoint = this.rotate4D(point4D, this.angleXW, this.angleYW, this.angleZW, this.angleXY);
+                            const point3D = this.project4Dto3D(rotatedPoint, this.projectionDistance);
+                            intersectionPoints.push(new THREE.Vector3(...point3D));
+                        }
+                    }
+                }
+                
+                return intersectionPoints;
+            }
+            
+            createConvexHullMesh(points) {
+                if (points.length < 3) return null;
+                
+                // Simple convex hull visualization using points and lines
+                const group = new THREE.Group();
+                
+                // Add intersection points as small spheres
+                const pointGeometry = new THREE.SphereGeometry(0.05, 8, 8);
+                const pointMaterial = new THREE.MeshBasicMaterial({
+                    color: 0xff00aa,
+                    transparent: true,
+                    opacity: 0.9
+                });
+                
+                points.forEach(p => {
+                    const mesh = new THREE.Mesh(pointGeometry, pointMaterial);
+                    mesh.position.copy(p);
+                    group.add(mesh);
+                });
+                
+                // Connect points with lines to show the cross-section shape
+                if (points.length >= 3) {
+                    // Sort points by angle around centroid for better visualization
+                    const centroid = new THREE.Vector3();
+                    points.forEach(p => centroid.add(p));
+                    centroid.divideScalar(points.length);
+                    
+                    // Create mesh from points using convex hull approach
+                    try {
+                        const geometry = new THREE.BufferGeometry();
+                        
+                        // Create triangulated surface
+                        if (points.length >= 4) {
+                            const vertices = [];
+                            const indices = [];
+                            
+                            points.forEach(p => {
+                                vertices.push(p.x, p.y, p.z);
+                            });
+                            
+                            // Simple triangulation from centroid
+                            const centroidIndex = points.length;
+                            vertices.push(centroid.x, centroid.y, centroid.z);
+                            
+                            // Sort points by angle for proper triangulation
+                            const sortedIndices = points.map((p, i) => ({
+                                index: i,
+                                angle: Math.atan2(p.y - centroid.y, p.x - centroid.x)
+                            })).sort((a, b) => a.angle - b.angle).map(item => item.index);
+                            
+                            for (let i = 0; i < sortedIndices.length; i++) {
+                                const next = (i + 1) % sortedIndices.length;
+                                indices.push(centroidIndex, sortedIndices[i], sortedIndices[next]);
+                            }
+                            
+                            geometry.setFromPoints([...points, centroid]);
+                            geometry.setIndex(indices);
+                            geometry.computeVertexNormals();
+                            
+                            const meshMaterial = new THREE.MeshBasicMaterial({
+                                color: 0xff00aa,
+                                transparent: true,
+                                opacity: 0.3,
+                                side: THREE.DoubleSide,
+                                depthWrite: false
+                            });
+                            
+                            const mesh = new THREE.Mesh(geometry, meshMaterial);
+                            group.add(mesh);
+                        }
+                        
+                        // Add edge lines
+                        const lineMaterial = new THREE.LineBasicMaterial({
+                            color: 0xff00aa,
+                            transparent: true,
+                            opacity: 0.8
+                        });
+                        
+                        // Connect adjacent points
+                        const sortedPoints = points.slice().sort((a, b) => {
+                            const angleA = Math.atan2(a.y - centroid.y, a.x - centroid.x);
+                            const angleB = Math.atan2(b.y - centroid.y, b.x - centroid.x);
+                            return angleA - angleB;
+                        });
+                        
+                        for (let i = 0; i < sortedPoints.length; i++) {
+                            const next = (i + 1) % sortedPoints.length;
+                            const lineGeom = new THREE.BufferGeometry().setFromPoints([
+                                sortedPoints[i], sortedPoints[next]
+                            ]);
+                            const line = new THREE.Line(lineGeom, lineMaterial);
+                            group.add(line);
+                        }
+                        
+                    } catch (e) {
+                        console.log('Mesh creation fallback');
+                    }
+                }
+                
+                return group;
+            }
+            
+            updateVisualization() {
+                // Rotate and project vertices
+                const projected = this.vertices4D.map(v => {
+                    const rotated = this.rotate4D(v, this.angleXW, this.angleYW, this.angleZW, this.angleXY);
+                    return this.project4Dto3D(rotated, this.projectionDistance);
+                });
+                
+                // Update vertex positions
+                for (let i = 0; i < 16; i++) {
+                    this.vertexMeshes[i].position.set(...projected[i]);
+                    this.vertexMeshes[i].visible = this.showVertices;
+                    
+                    // Color vertices based on w coordinate and distance to hyperplane
+                    const rotated = this.rotate4D(this.vertices4D[i], this.angleXW, this.angleYW, this.angleZW, this.angleXY);
+                    const wNorm = (rotated[3] + 1) / 2; // Normalize to 0-1
+                    
+                    // Calculate distance to hyperplane x+y+z+w=k
+                    // Use ORIGINAL (non-rotated) coordinates so the sum is always -4, -2, 0, +2, or +4
+                    // Distance = |x+y+z+w - k| / sqrt(4) = |sum - k| / 2
+                    const original = this.vertices4D[i];
+                    const sum = original[0] + original[1] + original[2] + original[3];
+                    const distanceToPlane = Math.abs(sum - this.k) / 2;
+                    
+                    if (distanceToPlane < this.highlightDistance) {
+                        // Highlight: yellow glow when near hyperplane
+                        const intensity = 1 - (distanceToPlane / this.highlightDistance);
+                        const color = new THREE.Color(0xffee00);
+                        this.vertexMeshes[i].material.color = color;
+                        this.vertexMeshes[i].material.opacity = 0.9 + intensity * 0.1;
+                        
+                        // Scale up the vertex when very close
+                        const scale = 1 + intensity * 1.5;
+                        this.vertexMeshes[i].scale.setScalar(scale);
+                        
+                        // Add emissive-like effect by adjusting the material
+                        this.vertexMeshes[i].material.needsUpdate = true;
+                    } else {
+                        // Normal coloring based on w coordinate
+                        const color = new THREE.Color().setHSL(0.5 + wNorm * 0.1, 1, 0.5 + wNorm * 0.2);
+                        this.vertexMeshes[i].material.color = color;
+                        this.vertexMeshes[i].material.opacity = 0.9;
+                        this.vertexMeshes[i].scale.setScalar(1);
+                    }
+                }
+                
+                // Update edge positions
+                for (let i = 0; i < this.edges.length; i++) {
+                    const [a, b] = this.edges[i];
+                    const positions = this.edgeLines[i].geometry.attributes.position.array;
+                    positions[0] = projected[a][0];
+                    positions[1] = projected[a][1];
+                    positions[2] = projected[a][2];
+                    positions[3] = projected[b][0];
+                    positions[4] = projected[b][1];
+                    positions[5] = projected[b][2];
+                    this.edgeLines[i].geometry.attributes.position.needsUpdate = true;
+                    this.edgeLines[i].visible = this.showWireframe;
+                }
+                
+                // Update hyperplane intersection
+                while (this.hyperplaneGroup.children.length > 0) {
+                    const child = this.hyperplaneGroup.children[0];
+                    this.hyperplaneGroup.remove(child);
+                    if (child.geometry) child.geometry.dispose();
+                    if (child.material) child.material.dispose();
+                }
+                
+                if (this.showHyperplane) {
+                    const intersectionPoints = this.computeHyperplaneIntersection(this.k);
+                    const mesh = this.createConvexHullMesh(intersectionPoints);
+                    if (mesh) {
+                        this.hyperplaneGroup.add(mesh);
+                    }
+                }
+            }
+            
+            setupControls() {
+                const kSlider = document.getElementById('k-slider');
+                const kValue = document.getElementById('k-value');
+                kSlider.addEventListener('input', (e) => {
+                    this.k = parseFloat(e.target.value);
+                    kValue.textContent = this.k.toFixed(2);
+                });
+                
+                const rotationSlider = document.getElementById('rotation-slider');
+                const rotationValue = document.getElementById('rotation-value');
+                rotationSlider.addEventListener('input', (e) => {
+                    this.rotationSpeed = parseFloat(e.target.value);
+                    rotationValue.textContent = this.rotationSpeed.toFixed(2);
+                });
+                
+                const projectionSlider = document.getElementById('projection-slider');
+                const projectionValue = document.getElementById('projection-value');
+                projectionSlider.addEventListener('input', (e) => {
+                    this.projectionDistance = parseFloat(e.target.value);
+                    projectionValue.textContent = this.projectionDistance.toFixed(2);
+                });
+                
+                document.getElementById('show-vertices').addEventListener('change', (e) => {
+                    this.showVertices = e.target.checked;
+                });
+                
+                document.getElementById('show-wireframe').addEventListener('change', (e) => {
+                    this.showWireframe = e.target.checked;
+                });
+                
+                document.getElementById('show-hyperplane').addEventListener('change', (e) => {
+                    this.showHyperplane = e.target.checked;
+                });
+                
+                document.getElementById('auto-rotate').addEventListener('change', (e) => {
+                    this.autoRotate = e.target.checked;
+                });
+                
+                const highlightSlider = document.getElementById('highlight-slider');
+                const highlightValue = document.getElementById('highlight-value');
+                highlightSlider.addEventListener('input', (e) => {
+                    this.highlightDistance = parseFloat(e.target.value);
+                    highlightValue.textContent = this.highlightDistance.toFixed(2);
+                });
+            }
+            
+            animate() {
+                requestAnimationFrame(() => this.animate());
+                
+                // Auto-rotate in 4D
+                if (this.autoRotate) {
+                    const speed = this.rotationSpeed * 0.01;
+                    this.angleXW += speed * 0.7;
+                    this.angleYW += speed * 0.5;
+                    this.angleZW += speed * 0.3;
+                    this.angleXY += speed * 0.2;
+                }
+                
+                // Apply 3D rotation and scale from mouse
+                this.scene.rotation.x = this.rotation3D.x;
+                this.scene.rotation.y = this.rotation3D.y;
+                this.scene.scale.setScalar(this.scale3D);
+                
+                this.updateVisualization();
+                this.renderer.render(this.scene, this.camera);
+            }
+        }
+        
+        // Initialize
+        window.addEventListener('DOMContentLoaded', () => {
+            new TesseractVisualizer();
+        });
+    </script>
+</body>
+</html>
